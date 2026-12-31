@@ -440,6 +440,7 @@ async function boot() {
   btn.disabled = true;
   btn.textContent = 'بجهز...';
   const demoOnly = qs.has('demo');
+  if (qs.has('probe')) probe = true;
   let camOK = false, modelErr = null;
 
   if (!demoOnly) {
