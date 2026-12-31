@@ -409,91 +409,133 @@ function palmGeom(pts) {
   cx /= 5; cy /= 5;
   const pw = Math.hypot(pts[5].x - pts[17].x, pts[5].y - pts[17].y);
   const wh = Math.hypot(pts[0].x - pts[9].x, pts[0].y - pts[9].y);
-  const R = Math.max(14, Math.max(pw * 0.66, wh * 0.40));
+  // A shield in front of the hand, not a disc inside the palm: its diameter runs
+  // to about the width of the whole hand, so it reaches well past the palm while
+  // the fingertips still stand outside it, at any hand size and any zoom.
+  const R = Math.min(Math.min(W, H) * 0.52, Math.max(18, Math.max(pw * 1.05, wh * 0.56)));
   return { cx, cy, R };
 }
 
-// Three rune bands - chevrons pointing in on the rim, arc-dashes in the middle,
-// ticks and dots inside - turning against each other, all breathing on the same
-// pulse so two shields up at once read as one pair. Marks go into one path per
-// band, which keeps a full shield down to a handful of stroke calls.
+// Rune glyphs: each one is a few strokes in a local frame, u across the band and
+// v along it. Six shapes cycled by index, so a band reads as an alphabet rather
+// than a tick pattern.
+const RUNES = [
+  [[0, -1, 0, 1], [-0.6, 0.55, 0, 0], [0.6, 0.55, 0, 0]],
+  [[-0.6, -1, 0.6, 1], [0.6, -1, -0.6, 1]],
+  [[0, -1, 0, 1], [-0.65, 0.35, 0.65, 0.35]],
+  [[-0.6, 0, 0, -0.85], [0, -0.85, 0.6, 0], [0.6, 0, 0, 0.85], [0, 0.85, -0.6, 0]],
+  [[-0.6, 0.9, -0.6, -0.1], [-0.6, -0.1, 0, -0.9], [0.6, 0.9, 0.6, -0.1], [0.6, -0.1, 0, -0.9]],
+  [[-0.65, -1, 0.65, -1], [0, -1, 0, 1], [-0.45, 1, 0.45, 1]]
+];
+
+function ringStroke(cx, cy, r, style, width) {
+  ctx.strokeStyle = style;
+  ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, TAU);
+  ctx.stroke();
+}
+
+function tickBand(cx, cy, r0, r1, n, rot, style, width) {
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const th = rot + i * TAU / n;
+    const c = Math.cos(th), s = Math.sin(th);
+    ctx.moveTo(cx + c * r0, cy + s * r0);
+    ctx.lineTo(cx + c * r1, cy + s * r1);
+  }
+  ctx.strokeStyle = style;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+function runeBand(cx, cy, r, n, size, rot, style, width, seed) {
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const th = rot + i * TAU / n;
+    const c = Math.cos(th), s = Math.sin(th);
+    const glyph = RUNES[(i * 5 + seed) % RUNES.length];
+    for (const [u1, v1, u2, v2] of glyph) {
+      ctx.moveTo(cx + c * (r + v1 * size) - s * u1 * size,
+                 cy + s * (r + v1 * size) + c * u1 * size);
+      ctx.lineTo(cx + c * (r + v2 * size) - s * u2 * size,
+                 cy + s * (r + v2 * size) + c * u2 * size);
+    }
+  }
+  ctx.strokeStyle = style;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+// A closed polygon with alternating radii: rOut === rIn gives a plain polygon,
+// otherwise a star with 2 x points corners.
+function polyBand(cx, cy, rOut, rIn, points, rot, style, width) {
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) {
+    const th = rot + i * Math.PI / points;
+    const r = i % 2 ? rIn : rOut;
+    const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
+    if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+  }
+  ctx.closePath();
+  ctx.strokeStyle = style;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+// Doctor Strange's mandala, layered the way the films draw it: a hot core inside
+// a ring of fine ticks, a six-point star turning one way with a polygon against
+// it, a wide band of rune glyphs cut into sectors by twelve spokes, a second rune
+// band counter-turning inside, then a fine ticked rim and a sunburst outside.
+// Every band is a single path, so the whole shield costs about a dozen strokes.
 function drawMandala(cx, cy, R, phase) {
-  const pulse = 0.95 + 0.05 * Math.sin(phase * 2.2);
+  const p = 0.96 + 0.04 * Math.sin(phase * 2.2);
+  const rotA = phase * 0.32, rotB = -phase * 0.52, rotC = phase * 0.8, rotD = -phase * 1.1;
   ctx.lineCap = 'round';
 
-  // the palm burns: a white-hot core inside a wide amber bloom
-  const hot = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.60 * pulse);
-  hot.addColorStop(0,    rgb(SPELL.core, 0.95));
-  hot.addColorStop(0.30, rgb(SPELL.gold, 0.55));
-  hot.addColorStop(0.70, rgb(SPELL.amber, 0.20));
-  hot.addColorStop(1,    rgb(SPELL.ember, 0));
-  ctx.fillStyle = hot;
-  ctx.beginPath(); ctx.arc(cx, cy, R * 0.60 * pulse, 0, TAU); ctx.fill();
-
-  const bloom = ctx.createRadialGradient(cx, cy, R * 0.30, cx, cy, R * 1.20);
-  bloom.addColorStop(0, rgb(SPELL.orange, 0.16));
+  // the palm burns: a white-hot orb inside a wide amber bloom
+  const bloom = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 1.18);
+  bloom.addColorStop(0, rgb(SPELL.amber, 0.11));
+  bloom.addColorStop(0.45, rgb(SPELL.orange, 0.09));
   bloom.addColorStop(1, rgb(SPELL.orange, 0));
   ctx.fillStyle = bloom;
-  ctx.beginPath(); ctx.arc(cx, cy, R * 1.20, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, R * 1.18, 0, TAU); ctx.fill();
 
-  // the rings themselves
-  for (const [f, a] of [[1.00, 0.70], [0.87, 0.45], [0.72, 0.38], [0.56, 0.55]]) {
-    ctx.strokeStyle = rgb(SPELL.gold, a);
-    ctx.lineWidth = 1.1;
-    ctx.beginPath(); ctx.arc(cx, cy, R * f * pulse, 0, TAU); ctx.stroke();
-  }
+  const hot = ctx.createRadialGradient(cx, cy, 0, cx, cy, R * 0.27 * p);
+  hot.addColorStop(0,    rgb(SPELL.core, 1));
+  hot.addColorStop(0.40, rgb(SPELL.core, 0.85));
+  hot.addColorStop(0.72, rgb(SPELL.gold, 0.62));
+  hot.addColorStop(1,    rgb(SPELL.ember, 0));
+  ctx.fillStyle = hot;
+  ctx.beginPath(); ctx.arc(cx, cy, R * 0.27 * p, 0, TAU); ctx.fill();
 
-  // rim: chevrons pointing inward, turning one way
-  const n1 = 24, step1 = TAU / n1, rOut = R * pulse, rIn = R * 0.87 * pulse;
-  ctx.beginPath();
-  for (let i = 0; i < n1; i++) {
-    const th = phase * 0.55 + i * step1;
-    ctx.moveTo(cx + Math.cos(th - 0.05) * rOut, cy + Math.sin(th - 0.05) * rOut);
-    ctx.lineTo(cx + Math.cos(th) * rIn, cy + Math.sin(th) * rIn);
-    ctx.lineTo(cx + Math.cos(th + 0.05) * rOut, cy + Math.sin(th + 0.05) * rOut);
-  }
-  ctx.strokeStyle = rgb(SPELL.amber, 0.9);
-  ctx.lineWidth = 1.8;
-  ctx.stroke();
+  // sunburst outside the rim, and the rim itself
+  tickBand(cx, cy, R * 1.00 * p, R * 1.055 * p, 12, rotB, rgb(SPELL.amber, 0.32), 1.6);
+  ringStroke(cx, cy, R * p, rgb(SPELL.orange, 0.10), 7);
+  ringStroke(cx, cy, R * p, rgb(SPELL.gold, 0.75), 1.2);
 
-  // middle band: short arc-dashes, counter-turning, every third one hot
-  const n2 = 10, step2 = TAU / n2, r2 = R * 0.795 * pulse;
-  for (const pass of [0, 1]) {
-    ctx.beginPath();
-    for (let i = 0; i < n2; i++) {
-      if ((i % 3 === 0) !== (pass === 1)) continue;
-      const th = -phase * 0.95 + i * step2;
-      const w = 0.10 + 0.03 * Math.sin(i * 2.1);
-      ctx.moveTo(cx + Math.cos(th - w) * r2, cy + Math.sin(th - w) * r2);
-      ctx.arc(cx, cy, r2, th - w, th + w);
-    }
-    ctx.strokeStyle = rgb(pass ? SPELL.core : SPELL.gold, pass ? 0.95 : 0.8);
-    ctx.lineWidth = pass ? 2.6 : 2.0;
-    ctx.stroke();
-  }
+  // fine ticked rim, then the outer rune band
+  tickBand(cx, cy, R * 1.00 * p, R * 0.958 * p, 72, rotA, rgb(SPELL.gold, 0.7), 1.0);
+  ringStroke(cx, cy, R * 0.952 * p, rgb(SPELL.gold, 0.4), 1.0);
+  runeBand(cx, cy, R * 0.895 * p, 24, R * 0.05, rotA, rgb(SPELL.amber, 0.92), 1.7, 0);
 
-  // inner band: ticks between the 0.56 and 0.72 rings, turning the other way
-  const n3 = 18, step3 = TAU / n3;
-  ctx.beginPath();
-  for (let i = 0; i < n3; i++) {
-    const th = -phase * 0.75 + i * step3;
-    const c = Math.cos(th), s = Math.sin(th);
-    ctx.moveTo(cx + c * R * 0.56 * pulse, cy + s * R * 0.56 * pulse);
-    ctx.lineTo(cx + c * R * 0.68 * pulse, cy + s * R * 0.68 * pulse);
-  }
-  ctx.strokeStyle = rgb(SPELL.gold, 0.8);
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
+  // twelve spokes cut the wide band into sectors
+  ringStroke(cx, cy, R * 0.845 * p, rgb(SPELL.gold, 0.45), 1.0);
+  tickBand(cx, cy, R * 0.845 * p, R * 0.66 * p, 12, rotB, rgb(SPELL.gold, 0.4), 1.0);
 
-  // dots on the 0.72 ring
-  const n4 = 12;
-  for (let i = 0; i < n4; i++) {
-    const th = phase * 0.35 + i * (TAU / n4);
-    ctx.fillStyle = rgb(SPELL.core, 0.9);
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(th) * R * 0.72 * pulse, cy + Math.sin(th) * R * 0.72 * pulse, 1.6, 0, TAU);
-    ctx.fill();
-  }
+  // second rune band, counter-turning inside the spokes
+  runeBand(cx, cy, R * 0.735 * p, 16, R * 0.042, -phase * 0.72, rgb(SPELL.gold, 0.88), 1.5, 3);
+
+  // polygon against the star
+  ringStroke(cx, cy, R * 0.665 * p, rgb(SPELL.gold, 0.4), 1.0);
+  polyBand(cx, cy, R * 0.655 * p, R * 0.655 * p, 6, rotD, rgb(SPELL.amber, 0.5), 1.1);
+
+  // six-point star turning the other way, in the dark band round the orb
+  polyBand(cx, cy, R * 0.62 * p, R * 0.44 * p, 6, rotC, rgb(SPELL.gold, 0.95), 1.4);
+
+  // fine ticks round the orb, and its hot rim
+  tickBand(cx, cy, R * 0.285 * p, R * 0.345 * p, 36, rotD, rgb(SPELL.amber, 0.8), 1.2);
+  ringStroke(cx, cy, R * 0.275 * p, rgb(SPELL.core, 0.8), 1.4);
 }
 
 // The hand keeps its own skeleton, drawn in gold over an ember bloom, and the
@@ -503,11 +545,11 @@ function drawSpellHand(lm, phase) {
   ctx.lineCap = 'round';
   for (let i = 0; i < EDGES.length; i++) {
     const [a, b] = EDGES[i];
-    emberLine(pts[a], pts[b], 10, 0.05, SPELL.ember, SPELL.orange);
+    emberLine(pts[a], pts[b], 10, 0.04, SPELL.ember, SPELL.orange);
   }
   for (let i = 0; i < EDGES.length; i++) {
     const [a, b] = EDGES[i];
-    emberLine(pts[a], pts[b], 2.2, 0.85, SPELL.gold, SPELL.orange);
+    emberLine(pts[a], pts[b], 2.0, 0.55, SPELL.gold, SPELL.orange);
   }
   for (const i of TIPS) {
     const p = pts[i];
@@ -590,22 +632,6 @@ function drawSpellLinks(A, B, phase, dt) {
   const pa = A.map(px), pb = B.map(px);
   const ga = palmGeom(pa), gb = palmGeom(pb);
   ctx.lineCap = 'round';
-
-  // palm to palm: a wide beam behind everything else, so the two shields read as a pair
-  const pm = ctx.createLinearGradient(ga.cx, ga.cy, gb.cx, gb.cy);
-  pm.addColorStop(0, rgb(SPELL.gold, 1));
-  pm.addColorStop(0.5, rgb(SPELL.core, 1));
-  pm.addColorStop(1, rgb(SPELL.gold, 1));
-  ctx.strokeStyle = pm;
-  for (const [w, al] of [[22, 0.045], [8, 0.09], [1.6, 0.40]]) {
-    ctx.globalAlpha = al;
-    ctx.lineWidth = w;
-    ctx.beginPath();
-    ctx.moveTo(ga.cx, ga.cy);
-    ctx.quadraticCurveTo((ga.cx + gb.cx) / 2, (ga.cy + gb.cy) / 2 - Math.min(W, H) * 0.10, gb.cx, gb.cy);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
 
   for (let k = 0; k < TIPS.length; k++) {
     const a = pa[TIPS[k]], b = pb[TIPS[k]];
@@ -847,9 +873,9 @@ function frame() {
     ];
     ctx.globalCompositeOperation = 'lighter';
     if (styleMode === 'spell') {
+      drawSpellLinks(dh[0], dh[1], phase, dt);
       drawSpellHand(dh[0], phase);
       drawSpellHand(dh[1], phase);
-      drawSpellLinks(dh[0], dh[1], phase, dt);
       stepSparks(dt);
       drawSparks();
     } else {
@@ -873,11 +899,9 @@ function frame() {
 
   ctx.globalCompositeOperation = 'lighter';
   if (styleMode === 'spell') {
+    if (hands.length >= 2) drawSpellLinks(hands[0], hands[1], phase, dt);
     if (hands.length >= 1) drawSpellHand(hands[0], phase);
-    if (hands.length >= 2) {
-      drawSpellHand(hands[1], phase);
-      drawSpellLinks(hands[0], hands[1], phase, dt);
-    }
+    if (hands.length >= 2) drawSpellHand(hands[1], phase);
     stepSparks(dt);
     drawSparks();
   } else {
