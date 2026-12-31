@@ -139,8 +139,8 @@ async function exitFullscreen() {
 }
 
 // ---------- hand geometry ----------
-// Only the five fingertips take part now: each one links to the same fingertip on
-// the other hand (thumb to thumb, index to index, ...). Nothing else is drawn.
+const EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],
+  [9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
 const TIPS = [4, 8, 12, 16, 20];
 
 // ---------- projection: video-normalized -> canvas px ----------
@@ -326,6 +326,34 @@ function neonLine(a, b, hue, width, alpha) {
   ctx.stroke();
 }
 
+function drawHand(lm, baseHue, alpha) {
+  const pts = lm.map(px);
+  ctx.lineCap = 'round';
+  for (let i = 0; i < EDGES.length; i++) {           // outer glow
+    const [a, b] = EDGES[i];
+    neonLine(pts[a], pts[b], (baseHue + i * 9) % 360, 9, 0.10 * alpha);
+  }
+  for (let i = 0; i < EDGES.length; i++) {           // bright core
+    const [a, b] = EDGES[i];
+    neonLine(pts[a], pts[b], (baseHue + i * 9) % 360, 3.0, 1.0 * alpha);
+  }
+  for (const i of TIPS) {
+    const p = pts[i];
+    const r = 3.4;
+    ctx.beginPath();
+    ctx.fillStyle = `hsla(${(baseHue + 40) % 360},100%,78%,${alpha})`;
+    ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.fillStyle = `hsla(${(baseHue + 40) % 360},100%,60%,${0.25 * alpha})`;
+    ctx.arc(p.x, p.y, r * 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+// The only thing drawn between the hands: five links, each fingertip joined to the
+// same fingertip on the other hand. No all-to-all web, and a hand on its own has
+// nothing to connect to, so nothing is drawn between hands until both are up.
 // The whole drawing: five glowing links, each fingertip to its partner on the other
 // hand. No per-hand skeleton and no palm lines, so a single hand on its own draws
 // nothing at all - there is nothing for it to connect to.
@@ -520,6 +548,8 @@ function frame() {
       synthHand(W * 0.73 + Math.cos(t * 0.85) * 12, cy, S, 0.20 - wob, true)
     ];
     ctx.globalCompositeOperation = 'lighter';
+    drawHand(dh[0], 190 + phase * 8, 1);
+    drawHand(dh[1], 300 + phase * 8, 1);
     drawLinks(dh[0], dh[1], phase);
     ctx.globalCompositeOperation = 'source-over';
     return;
@@ -536,7 +566,11 @@ function frame() {
   drawVideo();
 
   ctx.globalCompositeOperation = 'lighter';
-  if (hands.length >= 2) drawLinks(hands[0], hands[1], phase);
+  if (hands.length >= 1) drawHand(hands[0], 190 + phase * 8, 1);
+  if (hands.length >= 2) {
+    drawHand(hands[1], 300 + phase * 8, 1);
+    drawLinks(hands[0], hands[1], phase);
+  }
   ctx.globalCompositeOperation = 'source-over';
 
   hintEl.style.opacity = hands.length >= 2 ? '0' : '1';
