@@ -2,40 +2,45 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <title>Neon Hands</title>
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;
+  html,body{position:fixed;inset:0;width:100%;height:100%;margin:0;background:#000;overflow:hidden;
+    overscroll-behavior:none;touch-action:none;
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#fff;
     -webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
-  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;z-index:1}
+  canvas{position:fixed;left:0;top:0;display:block;z-index:1}
   #start{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
     justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#101a2e 0%,#000 70%);
-    text-align:center;padding:28px;z-index:10}
+    text-align:center;padding:28px;padding-top:calc(28px + env(safe-area-inset-top));
+    padding-bottom:calc(28px + env(safe-area-inset-bottom));z-index:10}
   #start h1{margin:0;font-size:26px;font-weight:600;letter-spacing:.5px}
   #start p{margin:0;font-size:14px;line-height:1.6;color:#9fb0c9;max-width:320px}
   #go{margin-top:6px;border:0;border-radius:999px;padding:16px 34px;font-size:17px;font-weight:600;
     color:#04121f;background:linear-gradient(90deg,#25f4ee,#8a5cff 45%,#ff3ea5 75%,#ffe14d);
     box-shadow:0 0 26px rgba(138,92,255,.55);cursor:pointer}
   #go:active{transform:scale(.97)}
-  #hint{position:fixed;bottom:78px;left:0;right:0;text-align:center;font-size:13px;color:#8fa2bd;
-    pointer-events:none;transition:opacity .6s;z-index:5}
+  #hint{position:fixed;bottom:calc(78px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;
+    font-size:13px;color:#8fa2bd;pointer-events:none;transition:opacity .6s;z-index:5}
   #ui{position:fixed;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));
-    display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px;z-index:6;
+    display:flex;align-items:center;justify-content:center;gap:8px;padding:0 12px;z-index:6;
     opacity:.5;transition:opacity .25s;direction:ltr}
   #ui.awake{opacity:1}
   #ui button{flex:0 0 auto;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.25);
-    background:rgba(12,18,30,.72);color:#d8f6ff;font-size:20px;line-height:1;padding:0;
+    background:rgba(12,18,30,.72);color:#d8f6ff;font-size:19px;line-height:1;padding:0;
     display:flex;align-items:center;justify-content:center}
   #ui button:active{background:rgba(40,60,90,.9)}
-  #ui input[type=range]{flex:1 1 auto;max-width:240px;height:34px;margin:0;background:transparent;
+  #ui input[type=range]{flex:1 1 auto;min-width:60px;max-width:220px;height:34px;margin:0;background:transparent;
     -webkit-appearance:none;appearance:none}
   #ui input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;
     background:linear-gradient(90deg,#25f4ee,#8a5cff 50%,#ff3ea5)}
   #ui input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;
     border-radius:50%;background:#fff;box-shadow:0 0 12px rgba(138,92,255,.9)}
-  #zlab{flex:0 0 auto;font-size:12px;color:#9fb0c9;min-width:40px;text-align:center}
+  #zlab{flex:0 0 auto;font-size:12px;color:#9fb0c9;min-width:38px;text-align:center}
   #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:30px;
     text-align:center;font-size:15px;line-height:1.7;color:#ffb4c8;background:#000;z-index:20}
 </style>
@@ -45,9 +50,10 @@
 <div id="hint">ارفع إيديك قدام الكاميرا</div>
 <div id="ui">
   <button id="zout" aria-label="تصغير">−</button>
-  <input id="zr" type="range" min="60" max="300" step="2" value="100" aria-label="زوم">
+  <input id="zr" type="range" min="20" max="300" step="2" value="100" aria-label="زوم">
   <button id="zin" aria-label="تكبير">+</button>
   <div id="zlab">100%</div>
+  <button id="fs" aria-label="ملء الشاشة">⛶</button>
 </div>
 <div id="start">
   <h1>Neon Hands</h1>
@@ -67,6 +73,7 @@ const hintEl = document.getElementById('hint');
 const uiEl = document.getElementById('ui');
 const zr = document.getElementById('zr');
 const zlab = document.getElementById('zlab');
+const fsBtn = document.getElementById('fs');
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
@@ -83,13 +90,52 @@ document.body.appendChild(video);
 const qs = new URLSearchParams(location.search);
 const NOLOOP = qs.has('noloop');
 
+// ---------- viewport ----------
+// The canvas is sized to the layout viewport in CSS px and redrawn on every resize:
+// the browser's bars sliding in and out, the on-screen keyboard, entering or leaving
+// fullscreen, and rotating the phone all change the size, so we re-measure each time.
 let W = 0, H = 0, dpr = 1;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  W = window.innerWidth; H = window.innerHeight;
+  const de = document.documentElement;
+  W = Math.round(de.clientWidth || window.innerWidth);
+  H = Math.round(de.clientHeight || window.innerHeight);
+  canvas.style.width = W + 'px';
+  canvas.style.height = H + 'px';
   canvas.width = Math.round(W * dpr);
   canvas.height = Math.round(H * dpr);
   updateProj();
+}
+function scheduleResize() { resize(); setTimeout(resize, 80); setTimeout(resize, 320); }
+
+// ---------- fullscreen ----------
+let wakeLock = null;
+function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+function hideBars() {
+  // iOS Safari cannot fullscreen anything but a <video>; nudge its toolbars away.
+  if (fsEl()) return;
+  try { window.scrollTo(0, 1); setTimeout(() => window.scrollTo(0, 1), 150); } catch (e) {}
+}
+async function goFullscreen() {
+  const el = document.documentElement;
+  try {
+    if (!fsEl()) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
+      if (req) {
+        const p = req.call(el, { navigationUI: 'hide' });
+        if (p && p.then) await p;
+      }
+    }
+  } catch (e) { console.info('neon: fullscreen refused', e && e.name); }
+  try { if (screen.orientation && screen.orientation.lock) await screen.orientation.lock('portrait'); } catch (e) {}
+  try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (e) {}
+  hideBars();
+  scheduleResize();
+}
+async function exitFullscreen() {
+  try { if (fsEl()) await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+  try { if (wakeLock) { await wakeLock.release(); wakeLock = null; } } catch (e) {}
+  scheduleResize();
 }
 
 // ---------- hand geometry ----------
@@ -105,18 +151,19 @@ function palmCenter(lm) {
 }
 
 // ---------- projection: video-normalized -> canvas px ----------
-// COVER at zoom 1: the camera frame is scaled until it fills the screen edge to edge,
-// so there are no black bars. On a screen whose shape differs from the camera's, that
-// means the overflow is cropped - the zoom slider (and pinch / drag) let him choose
-// what to see. Video and mesh both go through px()/proj, so they stay locked at every
-// zoom level.
-const ZMIN = 0.6, ZMAX = 3.0;
+// Zoom 1 = FIT: the whole camera frame is on screen (nothing cropped). Zooming up past
+// the point where the frame covers the screen crops it, and the slider goes to 300%.
+// The screen behind the frame is filled with the same picture, blurred, so there is
+// never a black or white edge no matter what zoom he picks. Video and mesh both go
+// through px()/proj, so they stay locked together at every zoom level.
+const ZMIN = 0.2, ZMAX = 3.0;
 let zoom = 1, panX = 0, panY = 0;
 let proj = { s: 1, ox: 0, oy: 0 };
 
 function vidW() { return video.videoWidth || 720; }
 function vidH() { return video.videoHeight || 1280; }
-function coverScale() { return Math.max(W / vidW(), H / vidH()); }
+function fitScale() { return Math.min(W / vidW(), H / vidH()); }      // whole frame visible
+function coverScale() { return Math.max(W / vidW(), H / vidH()); }    // fills the screen
 
 function clampAxis(o, size, view) {
   if (size <= view) return (view - size) / 2;          // smaller than the screen: centre it
@@ -124,7 +171,7 @@ function clampAxis(o, size, view) {
 }
 
 function updateProj() {
-  const s = coverScale() * zoom;
+  const s = fitScale() * zoom;
   const w = vidW() * s, h = vidH() * s;
   const ox = clampAxis((W - w) / 2 + panX, w, W);
   const oy = clampAxis((H - h) / 2 + panY, h, H);
@@ -147,7 +194,7 @@ function setZoom(z, ax, ay) {
   const ox = ax - (ax - proj.ox) * r;    // keep the point under (ax,ay) still
   const oy = ay - (ay - proj.oy) * r;
   zoom = z;
-  const s = coverScale() * zoom;
+  const s = fitScale() * zoom;
   panX = ox - (W - vidW() * s) / 2;
   panY = oy - (H - vidH() * s) / 2;
   updateProj();
@@ -166,6 +213,109 @@ function syncUI() {
   const v = Math.round(zoom * 100);
   if (document.activeElement !== zr) zr.value = String(v);
   zlab.textContent = v + '%';
+}
+
+// ---------- smoothing ----------
+// One Euro filter on every landmark coordinate: heavy smoothing when the hand is
+// still (kills the jitter) and almost none when it moves fast (kills the lag).
+// A short damped prediction then carries the mesh forward between detections, so it
+// glides at screen rate instead of snapping once per camera frame.
+const SMOOTH = { minCutoff: 1.8, beta: 14, dCutoff: 1.2 };
+const PRED_MAX = 0.085;    // s - never predict further ahead than this
+const PRED_DAMP = 0.11;    // s - prediction fades out over this horizon
+const PRED_CLAMP = 0.030;  // normalized units - cap the lead per landmark
+
+function oneEuro(minCutoff, beta, dCutoff) {
+  let xPrev = null, dxPrev = 0, tPrev = 0;
+  const alpha = (cutoff, dt) => {
+    const tau = 1 / (2 * Math.PI * cutoff);
+    return 1 / (1 + tau / dt);
+  };
+  return {
+    filter(x, t) {
+      if (xPrev === null) { xPrev = x; dxPrev = 0; tPrev = t; return x; }
+      let dt = t - tPrev;
+      if (!(dt > 0)) dt = 1 / 60;
+      if (dt > 0.25) dt = 0.25;
+      const dx = (x - xPrev) / dt;
+      const aD = alpha(dCutoff, dt);
+      dxPrev = dxPrev + aD * (dx - dxPrev);
+      const a = alpha(minCutoff + beta * Math.abs(dxPrev), dt);
+      xPrev = xPrev + a * (x - xPrev);
+      tPrev = t;
+      return xPrev;
+    },
+    get vel() { return dxPrev; },
+    reset(x, t) { xPrev = x; dxPrev = 0; tPrev = t; }
+  };
+}
+
+function newSlot(lm, t) {
+  const slot = {
+    lm: lm.map(p => ({ x: p.x, y: p.y })),
+    wrist: { x: lm[0].x, y: lm[0].y },
+    t,
+    f: lm.map(() => ({ x: oneEuro(SMOOTH.minCutoff, SMOOTH.beta, SMOOTH.dCutoff),
+                       y: oneEuro(SMOOTH.minCutoff, SMOOTH.beta, SMOOTH.dCutoff) }))
+  };
+  lm.forEach((p, i) => { slot.f[i].x.filter(p.x, t); slot.f[i].y.filter(p.y, t); });
+  return slot;
+}
+
+function updateSlot(slot, lm, t) {
+  slot.lm = lm.map((p, i) => ({
+    x: slot.f[i].x.filter(p.x, t),
+    y: slot.f[i].y.filter(p.y, t)
+  }));
+  slot.wrist = { x: lm[0].x, y: lm[0].y };
+  slot.t = t;
+}
+
+// keep hand identity stable across frames: each slot follows the detection nearest
+// its own last wrist, so crossing hands do not swap filter history (which smears).
+let slots = [null, null];
+
+function assignSlots(dets, t) {
+  const used = new Set();
+  const next = [null, null];
+  for (let s = 0; s < 2; s++) {
+    const prev = slots[s];
+    if (!prev) continue;
+    let best = -1, bd = 1e9;
+    dets.forEach((lm, i) => {
+      if (used.has(i)) return;
+      const d = Math.hypot(lm[0].x - prev.wrist.x, lm[0].y - prev.wrist.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    if (best >= 0 && bd < 0.30) { next[s] = { i: best, cont: prev }; used.add(best); }
+  }
+  const rest = dets.map((_, i) => i).filter(i => !used.has(i))
+    .sort((a, b) => dets[a][0].x - dets[b][0].x);
+  for (let s = 0; s < 2; s++) if (!next[s] && rest.length) next[s] = { i: rest.shift(), cont: null };
+  slots = [0, 1].map(s => {
+    const m = next[s];
+    if (!m) return null;
+    const lm = dets[m.i];
+    if (m.cont) { updateSlot(m.cont, lm, t); return m.cont; }
+    return newSlot(lm, t);
+  });
+}
+
+function predicted(slot, nowSec) {
+  const dt = Math.min(PRED_MAX, Math.max(0, nowSec - slot.t));
+  const k = dt * Math.max(0, 1 - dt / PRED_DAMP);
+  return slot.lm.map((p, i) => {
+    const vx = slot.f[i].x.vel, vy = slot.f[i].y.vel;
+    const dx = Math.max(-PRED_CLAMP, Math.min(PRED_CLAMP, vx * k));
+    const dy = Math.max(-PRED_CLAMP, Math.min(PRED_CLAMP, vy * k));
+    return { x: p.x + dx, y: p.y + dy };
+  });
+}
+
+function handList(nowSec) {
+  const out = [];
+  for (const s of slots) if (s) out.push(predicted(s, nowSec));
+  return out;
 }
 
 // ---------- neon drawing ----------
@@ -229,18 +379,42 @@ function drawBridge(A, B, phase) {
   for (const l of lines) neonLine(l.a, l.b, l.hue, 2.2 * l.w + 0.4, 0.9);
 }
 
-function drawVideo() {
+// Fills the whole screen with the camera picture (cropped, blurred, dimmed) so the
+// areas the fitted frame does not reach are still his own video, never a black bar.
+function drawBackdrop() {
+  const cs = coverScale() * 1.15;   // overscan: the blur must not pull in the canvas edge
+  const w = vidW() * cs, h = vidH() * cs;
+  const ox = (W - w) / 2, oy = (H - h) / 2;
   ctx.save();
-  ctx.globalAlpha = 0.42;
+  ctx.globalAlpha = 0.55;
+  try { ctx.filter = 'blur(16px) brightness(0.95)'; } catch (e) {}
+  ctx.translate(W, 0);
+  ctx.scale(-1, 1);
+  ctx.drawImage(video, ox, oy, w, h);
+  ctx.restore();
+  try { ctx.filter = 'none'; } catch (e) {}
+}
+
+function drawVideo() {
+  drawBackdrop();
+  ctx.save();
+  ctx.globalAlpha = 0.55;
   ctx.translate(W, 0);
   ctx.scale(-1, 1);
   ctx.drawImage(video, proj.ox, proj.oy, vidW() * proj.s, vidH() * proj.s);
   ctx.restore();
   const vg = ctx.createRadialGradient(W / 2, H * 0.45, Math.min(W, H) * 0.25, W / 2, H * 0.5, Math.max(W, H) * 0.78);
   vg.addColorStop(0, 'rgba(0,0,0,0)');
-  vg.addColorStop(1, 'rgba(0,0,0,0.72)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.30)');
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
+  // edge of the frame, so he can see where the picture ends when he zooms out
+  const fw = vidW() * proj.s, fh = vidH() * proj.s;
+  if (fw < W - 1.5 || fh < H - 1.5) {
+    ctx.strokeStyle = 'rgba(150,225,255,.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(proj.ox + 0.5, proj.oy + 0.5, fw - 1, fh - 1);
+  }
 }
 
 // ---------- synthetic hands for demo / probe ----------
@@ -271,8 +445,9 @@ function probeHands() {                       // fixed landmarks, video-normaliz
 // ---------- detection ----------
 let landmarker = null, imageDetector = null, imageBusy = false, lastImageAt = 0, imageFails = 0;
 let fileset = null, delegateUsed = 'GPU';
-let hands = [], handsAt = 0, lastVideoTime = -1, lastDetectMs = 0;
-let demo = false, running = false, probe = false;
+let hands = [], handsAt = 0, lastVideoTime = -1, lastDetectMs = 0, detectCount = 0;
+let detectErrRun = 0, rebuiltCPU = false;
+let demo = false, running = false, probe = false, useRVFC = false;
 
 const OPTS = {
   numHands: 2,
@@ -280,11 +455,6 @@ const OPTS = {
   minHandPresenceConfidence: 0.3,
   minTrackingConfidence: 0.3
 };
-
-function sortHands(list) {
-  // left-to-right by wrist x, so the bridge pairs the same two hands every frame
-  return list.slice().sort((a, b) => a[0].x - b[0].x);
-}
 
 function runImageDetector(now) {
   imageBusy = true; lastImageAt = now;
@@ -300,26 +470,62 @@ function runImageDetector(now) {
     }
     const res = imageDetector.detect(video);
     const got = (res && res.landmarks) ? res.landmarks : [];
-    if (got.length > hands.length) { hands = sortHands(got); handsAt = performance.now(); }
+    if (got.length > hands.length) { assignSlots(got, performance.now() / 1000); handsAt = performance.now(); }
   };
   go().catch(e => { imageFails++; console.warn('image detector', e); }).finally(() => { imageBusy = false; });
 }
 
 function detect(now) {
+  if (probe) {                                 // fixed landmarks, no model needed
+    const t = now / 1000;
+    if (!slots[0] || !slots[1]) {
+      const ph = probeHands();
+      slots = [newSlot(ph[0], t), newSlot(ph[1], t)];
+    } else {
+      const ph = probeHands();
+      updateSlot(slots[0], ph[0], t); updateSlot(slots[1], ph[1], t);
+    }
+    handsAt = now;
+    return;
+  }
   if (landmarker) {
     const t = performance.now();
     try {
       const res = landmarker.detectForVideo(video, now);
       const got = (res && res.landmarks) ? res.landmarks : [];
-      if (got.length) { hands = sortHands(got); handsAt = now; }
-      else if (now - handsAt > 350) { hands = []; }
-    } catch (e) { /* keep the last good frame */ }
+      if (got.length) { assignSlots(got, t / 1000); handsAt = now; }
+      else if (now - handsAt > 350) { slots = [null, null]; }
+      detectCount++;
+      detectErrRun = 0;
+    } catch (e) {
+      // A GPU context can be created and then fail on every inference (some Android
+      // builds do this). After a run of failures, rebuild the model on the CPU.
+      detectErrRun++;
+      if (detectErrRun === 15 && !rebuiltCPU && delegateUsed !== 'CPU') rebuildOnCPU();
+    }
     lastDetectMs = performance.now() - t;
   }
   // Tracking mode can settle on one hand and stay there. When we are short of two,
   // run the full detector (IMAGE mode does a fresh palm search every call) and take
   // its result if it finds more. Give up after a few failures rather than retrying forever.
-  if (landmarker && hands.length < 2 && imageFails < 3 && !imageBusy && now - lastImageAt > 450) runImageDetector(now);
+  if (landmarker && currentHands() < 2 && imageFails < 3 && !imageBusy && now - lastImageAt > 450) runImageDetector(now);
+}
+
+function currentHands() { return slots.filter(Boolean).length; }
+
+async function rebuildOnCPU() {
+  rebuiltCPU = true;
+  console.warn('neon: GPU inference kept failing, rebuilding on CPU');
+  try {
+    const opts = { baseOptions: { modelAssetPath: MODEL, delegate: 'CPU' }, runningMode: 'VIDEO', ...OPTS };
+    const fresh = await HandLandmarker.createFromOptions(fileset, opts);
+    landmarker = fresh;
+    delegateUsed = 'CPU';
+    imageDetector = null;
+    imageFails = 0;
+    slots = [null, null];
+    detectErrRun = 0;
+  } catch (e) { console.warn('neon: CPU rebuild failed', e); }
 }
 
 // ---------- main loop ----------
@@ -327,10 +533,11 @@ function frame() {
   requestAnimationFrame(frame);
   if (!running) return;
   const now = performance.now();
+  const nowSec = now / 1000;
   const phase = ((now - t0) / 1000) % 12;
 
   if (NOLOOP) {                       // diagnostics: detection only, no drawing
-    if (video.readyState >= 2 && !probe && !demo && video.currentTime !== lastVideoTime) {
+    if (video.readyState >= 2 && !demo && !useRVFC && video.currentTime !== lastVideoTime) {
       lastVideoTime = video.currentTime;
       detect(now);
     }
@@ -346,25 +553,24 @@ function frame() {
     const wob = Math.sin(t * 0.7) * 0.06;
     const S = Math.min(W, H) * 0.46;
     const cy = H * 0.55 + Math.cos(t * 0.8) * 10;
-    hands = [
+    const dh = [
       synthHand(W * 0.27 + Math.sin(t * 0.9) * 12, cy, S, -0.20 + wob, false),
       synthHand(W * 0.73 + Math.cos(t * 0.85) * 12, cy, S, 0.20 - wob, true)
     ];
     ctx.globalCompositeOperation = 'lighter';
-    drawHand(hands[0], 190 + phase * 8, 1);
-    drawHand(hands[1], 300 + phase * 8, 1);
-    drawBridge(hands[0], hands[1], phase);
+    drawHand(dh[0], 190 + phase * 8, 1);
+    drawHand(dh[1], 300 + phase * 8, 1);
+    drawBridge(dh[0], dh[1], phase);
     ctx.globalCompositeOperation = 'source-over';
-      return;
+    return;
   }
 
   if (video.readyState < 2) return;
-  if (probe) {
-    hands = probeHands();
-  } else if (video.currentTime !== lastVideoTime) {
+  if (!useRVFC && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     detect(now);
   }
+  hands = handList(nowSec);
 
   updateProj();
   drawVideo();
@@ -383,10 +589,22 @@ function frame() {
 async function startCamera() {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: false,
-    video: { facingMode: 'user', width: { ideal: 720 }, height: { ideal: 1280 } }
+    video: {
+      facingMode: 'user',
+      width: { ideal: 720 }, height: { ideal: 1280 },
+      frameRate: { ideal: 30, max: 60 }
+    }
   });
   video.srcObject = stream;
   await video.play();
+  if ('requestVideoFrameCallback' in HTMLVideoElement.prototype) {
+    useRVFC = true;
+    const onFrame = () => {
+      if (running && !demo) detect(performance.now());
+      video.requestVideoFrameCallback(onFrame);
+    };
+    video.requestVideoFrameCallback(onFrame);
+  }
   updateProj();
 }
 
@@ -447,6 +665,7 @@ async function boot() {
 
   startEl.style.display = 'none';
   running = true;
+  scheduleResize();
   wakeUI();
   hintEl.textContent = 'ارفع إيديك قدام الكاميرا';
   if (demo || probe) hintEl.style.display = 'none';
@@ -460,6 +679,7 @@ async function boot() {
 zr.addEventListener('input', () => { setZoom(+zr.value / 100, W / 2, H / 2); wakeUI(); });
 document.getElementById('zin').addEventListener('click', () => { setZoom(zoom * 1.15, W / 2, H / 2); wakeUI(); });
 document.getElementById('zout').addEventListener('click', () => { setZoom(zoom / 1.15, W / 2, H / 2); wakeUI(); });
+fsBtn.addEventListener('click', () => { if (fsEl()) exitFullscreen(); else goFullscreen(); wakeUI(); });
 
 // pinch / drag on the canvas, double-tap to reset
 const ptrs = new Map();
@@ -520,6 +740,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 document.getElementById('go').addEventListener('click', () => {
+  goFullscreen();                      // must run inside the tap, before any await
   boot().catch(err => { console.error(err); showErr('حصلت مشكلة في التشغيل: ' + err.message); });
 });
 
@@ -527,7 +748,13 @@ document.getElementById('go').addEventListener('click', () => {
 if (qs.has('zoom')) zoom = Math.min(ZMAX, Math.max(ZMIN, parseFloat(qs.get('zoom')) || 1));
 resize();
 addEventListener('resize', resize);
-addEventListener('orientationchange', () => setTimeout(resize, 250));
+addEventListener('orientationchange', () => setTimeout(scheduleResize, 250));
+document.addEventListener('fullscreenchange', scheduleResize);
+document.addEventListener('webkitfullscreenchange', scheduleResize);
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', resize);
+  visualViewport.addEventListener('scroll', resize);
+}
 syncUI();
 frame();
 
@@ -539,7 +766,10 @@ if (qs.has('beacon')) {
     const body = JSON.stringify({
       w: W, h: H, dpr, cw: canvas.width, ch: canvas.height,
       vw: vidW(), vh: vidH(), proj, zoom, panX, panY,
-      hands: hands.length, tag: qs.get('tag') || 'probe',
+      fit: fitScale(), cover: coverScale(),
+      hands: hands.length, slots: slots.filter(Boolean).length,
+      delegate: delegateUsed, detectCount, lastDetectMs,
+      fs: !!fsEl(), tag: qs.get('tag') || 'probe',
       shot: canvas.toDataURL('image/png')
     });
     fetch('/__probe', { method: 'POST', body }).catch(() => {});
@@ -549,9 +779,10 @@ if (qs.has('beacon')) {
 window.__nh = {
   get proj() { return proj; },
   get zoom() { return zoom; },
-  get hands() { return hands.length; },
+  get hands() { return currentHands(); },
+  get fullscreen() { return !!fsEl(); },
   video: () => ({ w: vidW(), h: vidH(), ready: video.readyState }),
-  setZoom, resetView
+  setZoom, resetView, resize, goFullscreen
 };
 </script>
 </body>
