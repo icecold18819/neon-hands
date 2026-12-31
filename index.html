@@ -60,7 +60,7 @@
 </div>
 <div id="start">
   <h1>Neon Hands</h1>
-  <p>هيرسم دايرة سحر في كفّك وشبكة نور بين إيديك في الوقت الحقيقي. محتاج إذن الكاميرا بس، والفيديو بيتعالج على تليفونك. الزرار الصغير فوق بيبدّل بين شكل السحر وشكل النيون.</p>
+  <p>هيرسم دايرة سحر في كفّك وشبكة نور بين إيديك في الوقت الحقيقي. محتاج إذن الكاميرا بس، والفيديو بيتعالج على تليفونك. الزرار الصغير فوق بيبدّل بين شكل السحر والنيون والتتبع الخام.</p>
   <button id="go">ابدأ</button>
 </div>
 <div id="err"></div>
@@ -664,27 +664,107 @@ function drawSpellLinks(A, B, phase, dt) {
   }
 }
 
-// ---------- style switch: spell (default) or the rainbow neon look ----------
+// ---------- raw landmark look ----------
+// The plain technical overlay from the video: green bones, a red dot with a white
+// centre on every one of the 21 landmarks, and one thin white measuring line with
+// ticks running between the hands. No glow, no colour cycling, nothing else.
+const RAW = { bone: '#1ed24c', joint: '#e01f1f', core: '#ffffff', rule: 'rgba(255,255,255,0.92)' };
+
+function drawRawHand(lm) {
+  const pts = lm.map(px);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = RAW.bone;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let i = 0; i < EDGES.length; i++) {
+    const [a, b] = EDGES[i];
+    ctx.moveTo(pts[a].x, pts[a].y);
+    ctx.lineTo(pts[b].x, pts[b].y);
+  }
+  ctx.stroke();
+  ctx.fillStyle = RAW.joint;
+  ctx.beginPath();
+  for (const p of pts) { ctx.moveTo(p.x + 3.2, p.y); ctx.arc(p.x, p.y, 3.2, 0, TAU); }
+  ctx.fill();
+  ctx.fillStyle = RAW.core;
+  ctx.beginPath();
+  for (const p of pts) { ctx.moveTo(p.x + 1.2, p.y); ctx.arc(p.x, p.y, 1.2, 0, TAU); }
+  ctx.fill();
+}
+
+// One white measuring line between the two hands, ticked along its length, with a
+// small reading above the middle. The reading is the span between the hands in
+// centimetres, estimated from the hand's own length, so it changes as he moves.
+function drawRawLink(A, B) {
+  const pa = A.map(px), pb = B.map(px);
+  const a = pa[9], b = pb[9];
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const len = Math.hypot(dx, dy) || 1;
+  const ux = dx / len, uy = dy / len;
+  const nx = -uy, ny = ux;
+
+  ctx.strokeStyle = RAW.rule;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y);
+  ctx.lineTo(b.x, b.y);
+  const step = 12;
+  for (let d = step; d < len - 2; d += step) {
+    const x = a.x + ux * d, y = a.y + uy * d;
+    const t = Math.round(d / step) % 5 === 0 ? 5 : 2.5;
+    ctx.moveTo(x - nx * t, y - ny * t);
+    ctx.lineTo(x + nx * t, y + ny * t);
+  }
+  for (const p of [a, b]) {
+    ctx.moveTo(p.x - nx * 7, p.y - ny * 7);
+    ctx.lineTo(p.x + nx * 7, p.y + ny * 7);
+  }
+  ctx.stroke();
+
+  // span in cm, from the hand's own wrist-to-knuckle length (about 9 cm on an adult hand)
+  const hand = Math.hypot(pa[0].x - pa[9].x, pa[0].y - pa[9].y) || 1;
+  const cm = Math.round(len / hand * 9);
+  ctx.save();
+  ctx.direction = 'ltr';                      // the page is RTL; keep the reading LTR
+  ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'bottom';
+  ctx.shadowColor = 'rgba(0,0,0,0.55)';
+  ctx.shadowBlur = 3;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.fillText(cm + ' cm', (a.x + b.x) / 2, (a.y + b.y) / 2 - 9);
+  ctx.restore();
+}
+
+// ---------- style switch: spell, rainbow neon, or the raw landmark overlay ----------
+const STYLES = ['spell', 'neon', 'raw'];
+const STYLE_LABEL = { spell: 'سحر', neon: 'نيون', raw: 'خام' };
+const STYLE_TINT = { spell: '#ffd27a', neon: '#9fe8ff', raw: '#5ef07a' };
+const STYLE_EDGE = { spell: 'rgba(255,190,90,.35)', neon: 'rgba(120,220,255,.35)', raw: 'rgba(94,240,122,.35)' };
+const STYLE_NAME = { spell: 'السحر', neon: 'النيون', raw: 'التتبع الخام' };
+
 let styleMode = 'spell';
 try {
   const saved = localStorage.getItem('nh-style');
-  if (saved === 'neon' || saved === 'spell') styleMode = saved;
+  if (STYLES.includes(saved)) styleMode = saved;
 } catch (e) {}
 const qStyle = (qs.get('style') || '').toLowerCase();
-if (qStyle === 'neon' || qStyle === 'spell') styleMode = qStyle;
+if (STYLES.includes(qStyle)) styleMode = qStyle;
 
 function setStyle(m, remember) {
-  styleMode = m === 'neon' ? 'neon' : 'spell';
+  styleMode = STYLES.includes(m) ? m : 'spell';
   if (remember !== false) { try { localStorage.setItem('nh-style', styleMode); } catch (e) {} }
-  styleBtn.textContent = styleMode === 'spell' ? 'سحر' : 'نيون';
-  styleBtn.style.color = styleMode === 'spell' ? '#ffd27a' : '#9fe8ff';
-  styleBtn.style.borderColor = styleMode === 'spell' ? 'rgba(255,190,90,.35)' : 'rgba(120,220,255,.35)';
-  styleBtn.setAttribute('aria-label', styleMode === 'spell' ? 'بدّل لشكل النيون' : 'بدّل لشكل السحر');
+  const next = STYLES[(STYLES.indexOf(styleMode) + 1) % STYLES.length];
+  styleBtn.textContent = STYLE_LABEL[styleMode];
+  styleBtn.style.color = STYLE_TINT[styleMode];
+  styleBtn.style.borderColor = STYLE_EDGE[styleMode];
+  styleBtn.setAttribute('aria-label', 'الشكل: ' + STYLE_NAME[styleMode] + ' - دوس تبدّل ل' + STYLE_NAME[next]);
   sparks.length = 0;
   sparkAcc = 0;
 }
 styleBtn.addEventListener('click', () => {
-  setStyle(styleMode === 'spell' ? 'neon' : 'spell');
+  setStyle(STYLES[(STYLES.indexOf(styleMode) + 1) % STYLES.length]);
   wakeUI();
 });
 setStyle(styleMode, false);
@@ -871,6 +951,13 @@ function frame() {
       synthHand(W * 0.27 + Math.sin(t * 0.9) * 12, cy, S, -0.20 + wob, false),
       synthHand(W * 0.73 + Math.cos(t * 0.85) * 12, cy, S, 0.20 - wob, true)
     ];
+    if (styleMode === 'raw') {
+      ctx.globalCompositeOperation = 'source-over';
+      drawRawHand(dh[0]);
+      drawRawHand(dh[1]);
+      drawRawLink(dh[0], dh[1]);
+      return;
+    }
     ctx.globalCompositeOperation = 'lighter';
     if (styleMode === 'spell') {
       drawSpellLinks(dh[0], dh[1], phase, dt);
@@ -897,6 +984,13 @@ function frame() {
   updateProj();
   drawVideo();
 
+  if (styleMode === 'raw') {
+    ctx.globalCompositeOperation = 'source-over';
+    if (hands.length >= 1) drawRawHand(hands[0]);
+    if (hands.length >= 2) { drawRawHand(hands[1]); drawRawLink(hands[0], hands[1]); }
+    hintEl.style.opacity = hands.length >= 2 ? '0' : '1';
+    return;
+  }
   ctx.globalCompositeOperation = 'lighter';
   if (styleMode === 'spell') {
     if (hands.length >= 2) drawSpellLinks(hands[0], hands[1], phase, dt);
