@@ -77,11 +77,14 @@ function palmCenter(lm) {
   return { x: x / PALM.length, y: y / PALM.length };
 }
 
-// ---------- projection: video-normalized -> canvas px (cover + mirror) ----------
+// ---------- projection: video-normalized -> canvas px (fit whole frame + mirror) ----------
+// FIT, not COVER: the whole camera frame is drawn at the largest scale that fits,
+// centred, so nothing is cropped. COVER (Math.max) scaled the frame up until it filled
+// the screen, which cut ~30% off the sides on a tall phone and read as the camera zooming.
 let proj = { s: 1, ox: 0, oy: 0 };
 function updateProj() {
   const vw = video.videoWidth || 720, vh = video.videoHeight || 1280;
-  const s = Math.max(W / vw, H / vh);
+  const s = Math.min(W / vw, H / vh);
   proj = { s, ox: (W - vw * s) / 2, oy: (H - vh * s) / 2 };
 }
 function px(p) {                       // p = {x,y} normalized in video frame
@@ -192,7 +195,7 @@ function synthHand(cx, cy, scale, angle, mirror) {
 }
 
 // ---------- main loop ----------
-let landmarker = null, lastVideoTime = -1, hands = [], demo = false, running = false;
+let landmarker = null, lastVideoTime = -1, hands = [], demo = false, running = false, probe = false;
 
 function frame() {
   requestAnimationFrame(frame);
@@ -222,7 +225,12 @@ function frame() {
   }
 
   if (video.readyState < 2) return;
-  if (landmarker && video.currentTime !== lastVideoTime) {
+  if (probe) {
+    // ?probe=1: fixed landmarks in video-normalized coords, for geometry checks only
+    const nh = (cx, cy, sc, mirror) => HAND_TPL.map(([x, y]) =>
+      ({ x: cx + x * mirror * sc, y: cy + y * sc }));
+    hands = [nh(0.30, 0.62, 0.42, 1), nh(0.70, 0.62, 0.42, -1)];
+  } else if (landmarker && video.currentTime !== lastVideoTime) {
     lastVideoTime = video.currentTime;
     try {
       const res = landmarker.detectForVideo(video, now);
@@ -268,6 +276,10 @@ async function boot() {
     if (!demoOnly) {
       await startCamera();
       camOK = true;
+      if (new URLSearchParams(location.search).has('probe')) {
+        probe = true;
+        hintEl.style.display = 'none';
+      } else {
       hintEl.textContent = 'بجهز التتبع...';
       const fileset = await FilesetResolver.forVisionTasks(WASM);
       const opts = (delegate) => ({
@@ -283,6 +295,7 @@ async function boot() {
       } catch (gpuErr) {
         console.warn('GPU delegate failed, falling back to CPU', gpuErr);
         landmarker = await HandLandmarker.createFromOptions(fileset, opts('CPU'));
+      }
       }
     } else {
       demo = true;
@@ -311,8 +324,22 @@ document.getElementById('go').addEventListener('click', () => {
 
 frame();
 
-// deep link: ?demo=1 draws the effect with no camera (used for previews)
-if (new URLSearchParams(location.search).has('demo')) boot();
+// deep links (used for previews and checks): ?demo=1 draws the effect with no camera,
+// ?autostart=1 skips the tap on ابدأ, ?probe=1 pairs fixed landmarks with the live feed
+const qs = new URLSearchParams(location.search);
+if (qs.has('demo') || qs.has('autostart')) boot();
+
+// ?beacon=1 (checks only): post the rendered canvas and its geometry back to this origin
+if (qs.has('beacon')) {
+  setTimeout(() => {
+    const body = JSON.stringify({
+      w: W, h: H, dpr, cw: canvas.width, ch: canvas.height,
+      vw: video.videoWidth, vh: video.videoHeight, proj, hands: hands.length,
+      tag: qs.get("tag") || "probe", shot: canvas.toDataURL("image/png")
+    });
+    fetch('/__probe', { method: 'POST', body }).catch(() => {});
+  }, 3000);
+}
 </script>
 </body>
 </html>
