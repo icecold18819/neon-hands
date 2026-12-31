@@ -36,8 +36,6 @@
   #ui input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-9px;
     border-radius:50%;background:#fff;box-shadow:0 0 12px rgba(138,92,255,.9)}
   #zlab{flex:0 0 auto;font-size:12px;color:#9fb0c9;min-width:40px;text-align:center}
-  #dbg{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;font:11px/1.45 monospace;
-    color:#7fe6ff;z-index:8;display:none;direction:ltr;text-align:left;white-space:pre}
   #err{position:fixed;inset:0;display:none;align-items:center;justify-content:center;padding:30px;
     text-align:center;font-size:15px;line-height:1.7;color:#ffb4c8;background:#000;z-index:20}
 </style>
@@ -51,7 +49,6 @@
   <button id="zin" aria-label="تكبير">+</button>
   <div id="zlab">100%</div>
 </div>
-<div id="dbg"></div>
 <div id="start">
   <h1>Neon Hands</h1>
   <p>هيرسم شبكة نيون بين صوابعك في الوقت الحقيقي. محتاج إذن الكاميرا بس، والفيديو بيتعالج على تليفونك.</p>
@@ -70,7 +67,6 @@ const hintEl = document.getElementById('hint');
 const uiEl = document.getElementById('ui');
 const zr = document.getElementById('zr');
 const zlab = document.getElementById('zlab');
-const dbgEl = document.getElementById('dbg');
 
 const WASM = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm";
 const MODEL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task";
@@ -85,7 +81,6 @@ video.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;op
 document.body.appendChild(video);
 
 const qs = new URLSearchParams(location.search);
-const DEBUG = qs.has('debug');
 const NOLOOP = qs.has('noloop');
 
 let W = 0, H = 0, dpr = 1;
@@ -360,8 +355,7 @@ function frame() {
     drawHand(hands[1], 300 + phase * 8, 1);
     drawBridge(hands[0], hands[1], phase);
     ctx.globalCompositeOperation = 'source-over';
-    if (DEBUG) showDbg(now);
-    return;
+      return;
   }
 
   if (video.readyState < 2) return;
@@ -384,20 +378,6 @@ function frame() {
   ctx.globalCompositeOperation = 'source-over';
 
   hintEl.style.opacity = hands.length >= 2 ? '0' : '1';
-  if (DEBUG) showDbg(now);
-}
-
-let fps = 0, fpsAt = 0, fpsN = 0;
-function showDbg(now) {
-  fpsN++;
-  if (now - fpsAt > 500) { fps = Math.round(fpsN * 1000 / (now - fpsAt)); fpsN = 0; fpsAt = now; }
-  dbgEl.style.display = 'block';
-  dbgEl.textContent =
-    `hands ${hands.length}  fps ${fps}\n` +
-    `video ${vidW()}x${vidH()}  screen ${W}x${H} dpr ${dpr}\n` +
-    `zoom ${zoom.toFixed(2)}  pan ${panX.toFixed(0)},${panY.toFixed(0)}\n` +
-    `s ${proj.s.toFixed(3)}  ox ${proj.ox.toFixed(0)} oy ${proj.oy.toFixed(0)}\n` +
-    `detect ${lastDetectMs.toFixed(0)}ms  ${delegateUsed}`;
 }
 
 async function startCamera() {
